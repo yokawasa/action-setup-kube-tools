@@ -2,6 +2,9 @@ name: 'Setup Kubernetes Tools'
 description: 'Setup Kubernetes tools: kubectl, kustomize, helm, kubeconform, conftest, yq, rancher, tilt, skaffold, kube-score'
 author: 'Yoichi Kawasaki @yokawasa'
 inputs:
+  github-token:
+    required: false
+    description: "Optional. GitHub token for authenticated latest-version lookups. Falls back to the GITHUB_TOKEN environment variable."
   fail-fast:
     required: false
     default: 'true'

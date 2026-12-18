@@ -6121,6 +6121,89 @@ var external_util_ = __nccwpck_require__(837);
 var external_fs_ = __nccwpck_require__(147);
 // EXTERNAL MODULE: external "https"
 var external_https_ = __nccwpck_require__(687);
+;// CONCATENATED MODULE: ./src/http.ts
+
+// Bound waits so a rate-limited lookup cannot stall the action indefinitely.
+const maxRetries = 2;
+const maxWaitMs = 60000;
+async function httpGet(url, token = '', attempt = 0, redirects = 0) {
+    const target = new URL(url);
+    const isGitHub = target.protocol === 'https:' && target.hostname === 'api.github.com';
+    const headers = {
+        'User-Agent': 'yokawasa/action-setup-kube-tools',
+        Accept: 'application/vnd.github+json'
+    };
+    if (isGitHub && token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+    return new Promise((resolve, reject) => {
+        const req = external_https_.get(url, { headers }, res => {
+            const status = res.statusCode || 0;
+            if (status >= 300 && status < 400 && res.headers.location) {
+                res.resume();
+                if (redirects >= 5) {
+                    reject(new Error('Too many redirects resolving latest version'));
+                    return;
+                }
+                const next = new URL(res.headers.location, url);
+                // Never forward credentials across origins, including redirect chains.
+                httpGet(next.toString(), next.origin === target.origin ? token : '', attempt, redirects + 1)
+                    .then(resolve)
+                    .catch(reject);
+                return;
+            }
+            let data = '';
+            res.on('error', reject);
+            res.on('data', chunk => (data += chunk));
+            res.on('end', () => {
+                if (status >= 200 && status < 300) {
+                    resolve(data);
+                    return;
+                }
+                const remaining = res.headers['x-ratelimit-remaining'];
+                const reset = res.headers['x-ratelimit-reset'];
+                const retryAfter = res.headers['retry-after'];
+                const limited = status === 429 ||
+                    (status === 403 &&
+                        (remaining === '0' ||
+                            retryAfter !== undefined ||
+                            /rate limit/i.test(data)));
+                let delay = 1000 * Math.pow(2, attempt);
+                if (retryAfter !== undefined) {
+                    const seconds = Number(retryAfter);
+                    delay = Number.isFinite(seconds)
+                        ? seconds * 1000
+                        : Date.parse(String(retryAfter)) - Date.now();
+                }
+                else if (remaining === '0' && reset !== undefined) {
+                    delay = Number(reset) * 1000 - Date.now() + 1000;
+                }
+                else if (limited) {
+                    delay = maxWaitMs;
+                }
+                if (isGitHub &&
+                    (limited || status >= 500) &&
+                    attempt < maxRetries &&
+                    Number.isFinite(delay) &&
+                    delay <= maxWaitMs) {
+                    setTimeout(() => {
+                        httpGet(url, token, attempt + 1, redirects)
+                            .then(resolve)
+                            .catch(reject);
+                    }, Math.max(0, delay));
+                    return;
+                }
+                const detail = `Request failed: ${url} (status ${status}); ` +
+                    `rate-limit remaining=${remaining ?? 'unknown'}, reset=${reset ??
+                        'unknown'}, ` +
+                    `retry-after=${retryAfter ?? 'unknown'}; response: ${data.slice(0, 500)}`;
+                reject(new Error(token ? detail.split(token).join('***') : detail));
+            });
+        });
+        req.on('error', reject);
+    });
+}
+
 // EXTERNAL MODULE: ./node_modules/@actions/tool-cache/lib/tool-cache.js
 var tool_cache = __nccwpck_require__(784);
 // EXTERNAL MODULE: ./node_modules/@actions/core/lib/core.js
@@ -6242,67 +6325,6 @@ function replacePlaceholders(format, version, archType) {
         return match === '{ver}' ? version : archType;
     });
 }
-// Perform a simple HTTPS GET and return the response body as string
-async function httpGet(url) {
-    return new Promise((resolve, reject) => {
-        const req = external_https_.get(url, {
-            headers: {
-                'User-Agent': 'yokawasa/action-setup-kube-tools',
-                Accept: 'application/vnd.github+json'
-            }
-        }, res => {
-            if (!res.statusCode) {
-                reject(new Error(`Request failed: ${url}`));
-                return;
-            }
-            if (res.statusCode >= 300 &&
-                res.statusCode < 400 &&
-                res.headers.location) {
-                //// SSRF attach protection (Disabled for now to avoid many allowed domain changes)
-                // Validate redirect location domain to avoid SSRF attack before following it.
-                // Need to add domain names to allow as needed in the future
-                // try {
-                //   const allowedDomains = [
-                //     'github.com',
-                //     'api.github.com',
-                //     'raw.githubusercontent.com',
-                //     'dl.k8s.io',
-                //     'cdn.dl.k8s.io',
-                //     'get.helm.sh',
-                //     'storage.googleapis.com'
-                //   ]
-                //   const redirectUrl = new URL(res.headers.location, url)
-                //   if (!allowedDomains.includes(redirectUrl.hostname)) {
-                //     reject(
-                //       new Error(
-                //         `Redirect to disallowed domain: ${redirectUrl.hostname}`
-                //       )
-                //     )
-                //     return
-                //   }
-                //   httpGet(redirectUrl.toString())
-                //     .then(resolve)
-                //     .catch(reject)
-                // } catch (e) {
-                //   reject(new Error(`Invalid redirect URL: ${res.headers.location}`))
-                // }
-                //// Follow the redirect
-                httpGet(res.headers.location)
-                    .then(resolve)
-                    .catch(reject);
-                return;
-            }
-            if (res.statusCode < 200 || res.statusCode >= 300) {
-                reject(new Error(`Request failed: ${url} (status ${res.statusCode})`));
-                return;
-            }
-            let data = '';
-            res.on('data', chunk => (data += chunk));
-            res.on('end', () => resolve(data));
-        });
-        req.on('error', reject);
-    });
-}
 // Normalize tag to a bare version (strip prefixes like 'v' or 'kustomize/v')
 function normalizeTagToVersion(tag, toolName) {
     let t = tag.trim();
@@ -6339,7 +6361,11 @@ async function getLatestVersion(toolName) {
             throw new Error(`Unsupported tool for latest lookup: ${toolName}`);
         }
         const api = `https://api.github.com/repos/${repo}/releases/latest`;
-        const json = await httpGet(api);
+        const token = core.getInput('github-token') || process.env.GITHUB_TOKEN || '';
+        if (token) {
+            core.setSecret(token);
+        }
+        const json = await httpGet(api, token);
         let meta;
         try {
             meta = JSON.parse(json);

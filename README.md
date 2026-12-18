@@ -13,6 +13,7 @@ A GitHub Action that setup Kubernetes tools (kubectl, kustomize, helm, kubeconfo
 
 |Parameter|Required|Default Value|Description|
 |:--:|:--:|:--:|:--|
+|`github-token`|`false`|`""`| GitHub token for `latest` lookups. Pass `${{ github.token }}` to avoid unauthenticated API rate limits. Falls back to the `GITHUB_TOKEN` environment variable. |
 |`fail-fast`|`false`|`true`| the action immediately fails when it fails to download (ie. due to a bad version) |
 |`arch-type`|`false`|`""`| Optional. The processor architecture type of the tool binary to setup. The action will auto-detect the architecture (`amd64` or `arm64`) and use it as appropriate at runtime. Specify the architecture type (`amd64` or `arm64`) only if you need to force it.|
 |`setup-tools`|`false`|`""`|List of tool name to setup. By default, the action download and setup all supported Kubernetes tools. By specifying `setup-tools` you can choose which tools the action setup. Supported separator is `return` in multi-line string. Supported tools are `kubectl`, `kustomize`, `helm`, `kubeval`, `kubeconform`, `conftest`, `yq`, `rancher`, `tilt`, `skaffold`, `kube-score`|
