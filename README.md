@@ -46,9 +46,9 @@ A GitHub Action that setup Kubernetes tools (kubectl, kustomize, helm, kubeconfo
 |`conftest-path`| conftest command path if the action setup the tool, otherwise empty string |
 |`yq-path`| yq command path if the action setup the tool, otherwise empty string |
 |`rancher-path`| rancher command path if the action setup the tool, otherwise empty string |
-|`tilt-path`| rancher command path if the action setup the tool, otherwise empty string |
-|`skaffold-path`| rancher command path if the action setup the tool, otherwise empty string |
-|`kube-score-path:`| rancher command path if the action setup the tool, otherwise empty string |
+|`tilt-path`| tilt command path if the action setup the tool, otherwise empty string |
+|`skaffold-path`| skaffold command path if the action setup the tool, otherwise empty string |
+|`kube-score-path`| kube-score command path if the action setup the tool, otherwise empty string |
 
 ### Sample Workflow
 
@@ -59,13 +59,14 @@ Pinned versions (reproducible):
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
         kubectl: '1.35.3'
         kustomize: '5.8.1'
         helm: '3.20.1'
         kubeconform: '0.7.0'
         conftest: '0.67.1'
+        yq: '4.52.5'
         rancher: '2.13.3'
         tilt: '0.37.0'
         skaffold: '2.18.1'
@@ -90,7 +91,7 @@ Default versions for the commands will be setup if you don't give any inputs lik
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
     - run: |
         kubectl version --client
         kustomize version
@@ -111,14 +112,14 @@ By specifying setup-tools you can choose which tools the action setup. Supported
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
         setup-tools: |
           kubectl
           helm
           kustomize
           skaffold
-        kubectl: '1.25'
+        kubectl: '1.35.3'
         helm: '3.11.1'
         kustomize: '5.0.0'
         skaffold: '2.1.0'
@@ -133,9 +134,10 @@ Architecture is automatically detected on the runner (amd64 or arm64). You can o
 
 ```yaml
   test: 
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
         # arch-type is optional; uncomment to force arm64
         # arch-type: 'arm64'
@@ -144,7 +146,7 @@ Architecture is automatically detected on the runner (amd64 or arm64). You can o
           helm
           kustomize
           skaffold
-        kubectl: '1.25'
+        kubectl: '1.35.3'
         helm: '3.11.1'
         kustomize: '5.0.0'
         skaffold: '2.1.0'
@@ -159,10 +161,12 @@ Explicit latest inputs (optional):
 
 ```yaml
   test: 
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
+        github-token: ${{ github.token }}
         # arch-type is optional; uncomment to force arm64
         # arch-type: 'arm64'
         setup-tools: |
@@ -181,6 +185,8 @@ Explicit latest inputs (optional):
         skaffold version
 ```
 
+The `github-token` input is available from v0.15.0. Pass `${{ github.token }}` to authenticate GitHub API lookups and avoid unauthenticated rate limits. If this input is omitted, the action falls back to the `GITHUB_TOKEN` environment variable.
+
 Note: Using `latest` makes builds non-reproducible since versions can change over time. Prefer pinning exact versions for stability.
 
 ### Using a version file
@@ -198,9 +204,10 @@ nodejs 20.0.0
 
 ```yaml
   test:
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
         version-file: '.tool-versions'
     - run: |
@@ -213,9 +220,10 @@ A tool's own version input always overrides its `version-file` entry, so you can
 
 ```yaml
   test:
+    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.14.1
+    - uses: yokawasa/action-setup-kube-tools@v0.15.0
       with:
         version-file: '.tool-versions'
         # kubectl from .tool-versions is overridden here; helm/kustomize still come from the file
@@ -229,6 +237,8 @@ A `version-file` entry may also be set to `latest` (e.g. `kubectl latest`), in w
 
 ## Developing the action
 
+Node.js 24 or later is required.
+
 Install the dependencies  
 ```bash
 npm install
@@ -236,7 +246,7 @@ npm install
 
 Build the typescript and package it for distribution by running [ncc](https://github.com/zeit/ncc)
 ```bash
-npm run build && npm run format && npm run lint && npm run pack
+npm run build && npm run format && npm run lint && npm test && npm run pack
 ```
 
 Finally push the results
