@@ -21,6 +21,7 @@ jobs:
     - run: |
         npm install
         npm run all
+        npm test
   test-all-tools-no-input:
     runs-on: ubuntu-latest
     steps:
@@ -125,6 +126,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./
       with:
+        github-token: ${{ github.token }}
         arch-type: 'amd64'
         setup-tools: |
           kubectl
