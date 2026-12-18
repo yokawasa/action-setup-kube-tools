@@ -248,7 +248,7 @@ jobs:
 
         check_arch() {
           if [ -n "$1" ]; then
-            file "$1" | tee /dev/stderr | grep -E "aarch64|ARM" >/dev/null
+            file "$1" | tee /dev/stderr | grep -E "ELF 64-bit.*aarch64" >/dev/null
           fi
         }
 
@@ -307,7 +307,7 @@ jobs:
 
         check_arch() {
           if [ -n "$1" ]; then
-            file "$1" | tee /dev/stderr | grep -E "aarch64|ARM" >/dev/null
+            file "$1" | tee /dev/stderr | grep -E "ELF 64-bit.*aarch64" >/dev/null
           fi
         }
 
