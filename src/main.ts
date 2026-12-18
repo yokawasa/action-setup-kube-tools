@@ -2,7 +2,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as util from 'util'
 import * as fs from 'fs'
-import * as https from 'https'
+import {httpGet} from './http'
 
 import * as toolCache from '@actions/tool-cache'
 import * as core from '@actions/core'
@@ -130,75 +130,6 @@ function replacePlaceholders(
   })
 }
 
-// Perform a simple HTTPS GET and return the response body as string
-async function httpGet(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const req = https.get(
-      url,
-      {
-        headers: {
-          'User-Agent': 'yokawasa/action-setup-kube-tools',
-          Accept: 'application/vnd.github+json'
-        }
-      },
-      res => {
-        if (!res.statusCode) {
-          reject(new Error(`Request failed: ${url}`))
-          return
-        }
-        if (
-          res.statusCode >= 300 &&
-          res.statusCode < 400 &&
-          res.headers.location
-        ) {
-          //// SSRF attach protection (Disabled for now to avoid many allowed domain changes)
-          // Validate redirect location domain to avoid SSRF attack before following it.
-          // Need to add domain names to allow as needed in the future
-          // try {
-          //   const allowedDomains = [
-          //     'github.com',
-          //     'api.github.com',
-          //     'raw.githubusercontent.com',
-          //     'dl.k8s.io',
-          //     'cdn.dl.k8s.io',
-          //     'get.helm.sh',
-          //     'storage.googleapis.com'
-          //   ]
-          //   const redirectUrl = new URL(res.headers.location, url)
-          //   if (!allowedDomains.includes(redirectUrl.hostname)) {
-          //     reject(
-          //       new Error(
-          //         `Redirect to disallowed domain: ${redirectUrl.hostname}`
-          //       )
-          //     )
-          //     return
-          //   }
-          //   httpGet(redirectUrl.toString())
-          //     .then(resolve)
-          //     .catch(reject)
-          // } catch (e) {
-          //   reject(new Error(`Invalid redirect URL: ${res.headers.location}`))
-          // }
-
-          //// Follow the redirect
-          httpGet(res.headers.location)
-            .then(resolve)
-            .catch(reject)
-          return
-        }
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`Request failed: ${url} (status ${res.statusCode})`))
-          return
-        }
-        let data = ''
-        res.on('data', chunk => (data += chunk))
-        res.on('end', () => resolve(data))
-      }
-    )
-    req.on('error', reject)
-  })
-}
-
 // Normalize tag to a bare version (strip prefixes like 'v' or 'kustomize/v')
 function normalizeTagToVersion(tag: string, toolName: string): string {
   let t = tag.trim()
@@ -237,7 +168,11 @@ async function getLatestVersion(toolName: string): Promise<string> {
       throw new Error(`Unsupported tool for latest lookup: ${toolName}`)
     }
     const api = `https://api.github.com/repos/${repo}/releases/latest`
-    const json = await httpGet(api)
+    const token = core.getInput('github-token') || process.env.GITHUB_TOKEN || ''
+    if (token) {
+      core.setSecret(token)
+    }
+    const json = await httpGet(api, token)
     let meta
     try {
       meta = JSON.parse(json)
