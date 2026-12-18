@@ -6419,7 +6419,6 @@ function getDownloadURL(commandName, version, archType) {
                 'https://github.com/mikefarah/yq/releases/download/v{ver}/yq_linux_{arch}';
             break;
         case 'rancher':
-            actualArchType = archType === 'arm64' ? 'arm' : archType;
             urlFormat =
                 'https://github.com/rancher/cli/releases/download/v{ver}/rancher-linux-{arch}-v{ver}.tar.gz';
             break;
@@ -6442,7 +6441,11 @@ function getDownloadURL(commandName, version, archType) {
     return replacePlaceholders(urlFormat, version, actualArchType);
 }
 async function downloadTool(version, archType, tool) {
-    let cachedToolPath = tool_cache.find(tool.name, version);
+    // A new namespace avoids legacy caches keyed by host architecture, which
+    // may contain cross-architecture binaries (including 32-bit Rancher ARM).
+    const cacheName = `action-setup-kube-tools-v2-${tool.name}`;
+    const cacheArch = archType === 'amd64' ? 'x64' : archType;
+    let cachedToolPath = tool_cache.find(cacheName, version, cacheArch);
     let commandPathInPackage = tool.commandPathInPackage;
     let commandPath = '';
     if (!cachedToolPath) {
@@ -6463,7 +6466,7 @@ async function downloadTool(version, archType, tool) {
         catch (exception) {
             throw new Error(`Download ${tool.name} Failed! (url: ${downloadURL})`);
         }
-        cachedToolPath = await tool_cache.cacheFile(commandPath, tool.name, tool.name, version);
+        cachedToolPath = await tool_cache.cacheFile(commandPath, tool.name, cacheName, version, cacheArch);
         // eslint-disable-next-line no-console
         console.log(`${tool.name} version '${version}' has been cached`);
     }
