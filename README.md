@@ -31,7 +31,7 @@ A GitHub Action that setup Kubernetes tools (kubectl, kustomize, helm, kubeconfo
 |`kube-score`|`false`|`1.20.0`| kube-score version or `latest`. kube-score versions can be found [here](https://github.com/zegl/kube-score/releases)|
 
 > [!NOTE]
-> - Supported Environments: `Linux`
+> - Supported Environments: `Linux` (`amd64` and `arm64`). `kubeval` is skipped when the target architecture is `arm64`.
 > - From `v0.7.0`, the action supports tool version 'v' prefix. Prior to v0.7.0, the action only accept the tool version without 'v' prefix but from v0.7.0 the action automatically add/remove the prefix as necessary
 > - From `v0.13.X`, the action supports `latest` as tool version. If a tool input is set to `latest`, the action resolves the latest version at runtime, then downloads and caches that exact version. However, using `latest` can make builds non-reproducible, as the installed version may change over time. For stable and repeatable builds, **it is recommended to specify exact versions**
 
@@ -59,7 +59,7 @@ Pinned versions (reproducible):
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         kubectl: '1.35.3'
         kustomize: '5.8.1'
@@ -91,7 +91,7 @@ Default versions for the commands will be setup if you don't give any inputs lik
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
     - run: |
         kubectl version --client
         kustomize version
@@ -112,7 +112,7 @@ By specifying setup-tools you can choose which tools the action setup. Supported
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         setup-tools: |
           kubectl
@@ -132,12 +132,16 @@ By specifying setup-tools you can choose which tools the action setup. Supported
 
 Architecture is automatically detected on the runner (amd64 or arm64). You can optionally force it by specifying `arch-type: 'amd64'` or `arch-type: 'arm64'`.
 
+From v0.15.1, Rancher CLI uses the native `arm64` release asset on ARM64. Select a Rancher version that provides a Linux ARM64 asset; the action does not fall back to the 32-bit ARM build.
+
+The `arch-type` input selects the downloaded binary architecture; it does not enable emulation. To execute ARM64 tools, use an ARM64 runner such as `ubuntu-24.04-arm`.
+
 ```yaml
   test: 
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         # arch-type is optional; uncomment to force arm64
         # arch-type: 'arm64'
@@ -164,7 +168,7 @@ Explicit latest inputs (optional):
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         github-token: ${{ github.token }}
         # arch-type is optional; uncomment to force arm64
@@ -207,7 +211,7 @@ nodejs 20.0.0
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         version-file: '.tool-versions'
     - run: |
@@ -223,7 +227,7 @@ A tool's own version input always overrides its `version-file` entry, so you can
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: yokawasa/action-setup-kube-tools@v0.15.0
+    - uses: yokawasa/action-setup-kube-tools@v0.15.1
       with:
         version-file: '.tool-versions'
         # kubectl from .tool-versions is overridden here; helm/kustomize still come from the file
@@ -234,6 +238,12 @@ Resolution order is: explicit tool input > `version-file` entry > built-in defau
 
 A `version-file` entry may also be set to `latest` (e.g. `kubectl latest`), in which case the action resolves the latest version at runtime, just like the `latest` tool input. Note that using `latest` makes builds non-reproducible since versions can change over time; prefer pinning exact versions for stability.
 
+
+### Tool cache
+
+Downloaded tools are cached by tool name, version, and target architecture. From v0.15.1, `amd64` and `arm64` downloads use separate cache entries even when `arch-type` overrides the runner architecture.
+
+v0.15.1 uses a new cache namespace to avoid reusing older entries that may contain binaries for the wrong architecture. The first use downloads the tools again; subsequent runs can reuse the new entries when the runner cache persists. Existing cache files are left untouched.
 
 ## Developing the action
 
